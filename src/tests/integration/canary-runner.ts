@@ -5,12 +5,22 @@ import {
   assertIsolatedEnvironment,
   cleanupCanary,
   configureIsolatedPm2,
+  countScheduledRuns,
+  deleteCanaryProcess,
+  describeCanaryProcess,
+  findCanaryProcessByName,
   launchIsolatedDaemon,
   postCanaryRoute,
   prepareAppDir,
   startCanaryChild,
+  startScheduledCanaryChild,
+  waitForCanaryStatus,
   waitForDaemon,
   waitForEnvDump,
+  waitForScheduledRuns,
+  SCHEDULED_ENV_FILE,
+  SCHEDULED_RUNS_FILE,
+  SCHEDULED_APP_NAME,
 } from "./helpers/canary";
 
 // The canary must run in its own process: pm2 is CommonJS and its require cache
@@ -109,6 +119,37 @@ async function main(): Promise<void> {
     await runIsolatedRoute(`/pm2/restart/${pmId}`);
     await runIsolatedRoute(`/pm2/reload/${pmId}`);
 
+    // Parked scheduled job: a far-future cron guarantees the registration
+    // itself never runs; manual restart then proves the parked process can be
+    // launched, and a re-registration with a near cron proves the scheduler.
+    const scheduledId = await startScheduledCanaryChild(context, "0 3 * * *");
+    const scheduledDescribe = await describeCanaryProcess(scheduledId);
+    if (scheduledDescribe.autostart !== false) {
+      throw new Error(`expected describe.autostart=false, got ${String(scheduledDescribe.autostart)}`);
+    }
+    if ((await countScheduledRuns(context)) !== 0) {
+      throw new Error("scheduled job ran at registration despite autostart:false");
+    }
+    await waitForCanaryStatus(scheduledId, "stopped");
+
+    await postCanaryRoute(`/pm2/restart/${scheduledId}`);
+    await waitForScheduledRuns(context, 1, 15000);
+    const scheduledEnvironment = JSON.parse(
+      await fs.readFile(path.join(context.appDir, SCHEDULED_ENV_FILE), "utf8"),
+    ) as Record<string, string>;
+    if (Object.prototype.hasOwnProperty.call(scheduledEnvironment, "xpm_options")) {
+      throw new Error("xpm_options leaked into the scheduled child environment");
+    }
+
+    // Re-register with a second ~10s from now so the cron tick is observable
+    // without racing the "no immediate run" assertion above.
+    await deleteCanaryProcess(scheduledId);
+    await fs.rm(path.join(context.appDir, SCHEDULED_RUNS_FILE), { force: true });
+    await fs.rm(path.join(context.appDir, SCHEDULED_ENV_FILE), { force: true });
+    const scheduledCron = `${(new Date().getSeconds() + 10) % 60} * * * * *`;
+    await startScheduledCanaryChild(context, scheduledCron);
+    await waitForScheduledRuns(context, 1, 25000);
+
     // Resurrect: kill our daemon, re-launch an isolated one (never let
     // pm2.connect spawn a daemon on the machine-wide pipes), restore the dump.
     await promisify<void>((callback) => pm2.killDaemon(() => callback(null)));
@@ -120,6 +161,12 @@ async function main(): Promise<void> {
       (pm2 as unknown as ResurrectApi).resurrect((error, result) => callback(error, result)),
     );
     assertCanaryEnv(await waitForEnvDump(context));
+
+    const resurrectedScheduled = await findCanaryProcessByName(SCHEDULED_APP_NAME);
+    const resurrectedDescribe = await describeCanaryProcess(resurrectedScheduled.pm_id);
+    if (resurrectedDescribe.autostart !== false) {
+      throw new Error("scheduled autostart metadata did not survive resurrect");
+    }
   } finally {
     await cleanupCanary(context, daemonPid);
   }
