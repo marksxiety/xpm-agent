@@ -18,6 +18,9 @@ interface ProcessEnvironment {
   pm_err_log_path?: string;
   watch?: boolean;
   autorestart?: boolean;
+  autostart?: boolean;
+  /** Agent-owned metadata PM2 preserves in pm2_env (not copied to the child env). */
+  xpm_options?: { autostart?: unknown };
   exit_code?: number;
   version?: string;
   args?: string | string[];
@@ -76,6 +79,18 @@ function toIsoString(createdAt: number | undefined): string | null {
 }
 
 /**
+ * The requested registration value. PM2's own flag stays truthy on parked
+ * processes so cron/manual launches work, so the agent records `false` in
+ * `xpm_options` instead. Processes registered outside this agent fall back to
+ * PM2's flag (a CLI `--no-autostart` process reports false).
+ */
+function readAutostart(processEnvironment: ProcessEnvironment | undefined): boolean {
+  const requested = processEnvironment?.xpm_options?.autostart;
+  if (typeof requested === "boolean") return requested;
+  return processEnvironment?.autostart === false ? false : true;
+}
+
+/**
  * Registration settings PM2 stores in `pm2_env` only when they were set.
  * Surfacing them lets the dashboard reconstruct how a process was registered;
  * an absent key means PM2 applied its built-in default.
@@ -115,6 +130,7 @@ export function describeProcessDetails(processDescription: ProcessDescription): 
       node_version: processEnvironment?.node_version ?? null,
       node_env: processEnvironment?.env?.NODE_ENV ?? null,
       created_at: toIsoString(processEnvironment?.created_at),
+      autostart: readAutostart(processEnvironment),
       ...(processEnvironment?.pm_log_path !== undefined ? { entire_log_path: processEnvironment.pm_log_path } : {}),
       ...(processEnvironment?.cron_restart !== undefined ? { cron_restart: processEnvironment.cron_restart } : {}),
       ...(processEnvironment?.max_memory_restart ? { max_memory_restart: processEnvironment.max_memory_restart } : {}),
