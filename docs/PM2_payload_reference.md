@@ -1,6 +1,6 @@
 # PM2 Payload Reference
 
-Reference for a PM2 ecosystem-style process payload. **`script`, `cwd`, and `interpreter` are required**; every other field falls back to PM2 defaults, and unknown keys are rejected with `422`.
+Reference for a PM2 ecosystem-style process payload. **`name`, `script`, `cwd`, and `interpreter` are required**; every other field falls back to PM2 defaults, and unknown keys are rejected with `422`.
 
 > **Sanitized before dispatch (`POST /pm2/start`).** Empty/whitespace `namespace` becomes `default`; `cwd` must be absolute, free of `..` segments, and never the agent's own directory; `max_restarts: 0` becomes `autorestart: false`; `exec_mode` is always `fork` with `instances: 1` (cluster mode is rejected because cluster workers inherit the daemon's environment); reserved PM2 keys and runtime loader options (`NODE_OPTIONS`, `BUN_OPTIONS`, `NODE_PATH`, `PYTHONSTARTUP`/`PYTHONPATH`, `PHPRC`, `PHP_INI_SCAN_DIR`, `LD_PRELOAD`) are rejected from `env` with `422`; the agent's own environment is never inherited, so only the explicit `env` pairs reach the child.
 
@@ -34,7 +34,8 @@ Controls how the process runs: execution mode, instance count, auto-restart on c
 
 - `exec_mode` — only `"fork"` is accepted. `"cluster"` is rejected with `422`: PM2 cluster workers fork from the daemon and would inherit the daemon's environment instead of the payload env.
 - `instances` — only `1` is accepted; `"max"`, `-1`, and any other count are rejected with `422`.
-- `autorestart` — restart automatically on crash/exit.
+- `autorestart` — restart automatically on crash/exit. Independent of `autostart`.
+- `autostart` — start the process at registration (default `true`). `false` registers it in the stopped state; it starts only on a manual restart or at the next `cron_restart` tick. The requested value is reported by `GET /pm2/describe/:id` as `describe.autostart`.
 - `watch` — `true`, or an array of paths to watch for changes.
 - `ignore_watch` — paths excluded from watch.
 - `watch_delay` — debounce before restart-on-change; ms number or a duration string (`"1s"`).
@@ -45,6 +46,7 @@ Controls how the process runs: execution mode, instance count, auto-restart on c
   "exec_mode": "fork",
   "instances": 1,
   "autorestart": true,
+  "autostart": true,
   "watch": false,
   "ignore_watch": ["node_modules", "temp", "*.log"],
   "watch_delay": 500,
@@ -142,7 +144,7 @@ Where stdout/stderr and combined output are written, how they are formatted, and
 Less common settings for special cases: V8 flags, scheduled restarts, git versioning, deploy hooks, and cluster-specific env manipulation.
 
 - `node_args` — V8/Node flags (alternative to `interpreter_args` for node). PM2 supports it, but this API's `/start` schema rejects it — use `interpreter_args` instead.
-- `cron_restart` — cron pattern to force periodic restart.
+- `cron_restart` — cron pattern to restart the process. Independent of `autorestart`/`autostart`: with `autostart: false` the process stays idle until the next tick.
 - `vizion` — disable git metadata versioning.
 - `post_update` — commands run after a `pm2 pull`/deploy update. PM2 supports it, but `/start` rejects it (unknown key).
 - `force` — allow starting a script already running under the same name. PM2 supports it, but `/start` rejects it (unknown key).
@@ -167,7 +169,7 @@ Less common settings for special cases: V8 flags, scheduled restarts, git versio
 
 ## Complete payload
 
-Full merged payload for copy-paste. `script`, `cwd`, and `interpreter` are required; every other key is optional and shown with its sample value.
+Full merged payload for copy-paste. `name`, `script`, `cwd`, and `interpreter` are required; every other key is optional and shown with its sample value.
 
 ```json
 {
@@ -181,6 +183,7 @@ Full merged payload for copy-paste. `script`, `cwd`, and `interpreter` are requi
   "exec_mode": "fork",
   "instances": 1,
   "autorestart": true,
+  "autostart": true,
   "watch": false,
   "ignore_watch": ["node_modules", "temp", "*.log"],
   "watch_delay": 500,
