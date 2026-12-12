@@ -260,6 +260,7 @@ Fetches detailed info for a single process by its `pm_id`. Returns a **single ob
       "node_version": "1.0.0",
       "node_env": "production",
       "created_at": "2026-01-01T00:00:00.000Z",
+      "autostart": true,
       "max_restarts": 5,
       "min_uptime": 1000,
       "restart_delay": 0,
@@ -295,6 +296,7 @@ Fetches detailed info for a single process by its `pm_id`. Returns a **single ob
 | `node_version` | string \| null | Runtime version reported by the process — `null` for non-Node/Bun interpreters (e.g. Python, `none`) |
 | `node_env` | string \| null | `NODE_ENV` from the process environment; `null` when unset |
 | `created_at` | string \| null | Process creation time (ISO 8601); `null` when unavailable |
+| `autostart` | boolean | Value requested at registration; `false` means the process was added idle |
 | `entire_log_path` | string | Combined log path — **only present when configured** |
 | `cron_restart` | string | Cron restart expression — **only present when configured** |
 | `max_memory_restart` | number \| string | Max-memory restart threshold — **only present when configured** |
@@ -306,7 +308,7 @@ Fetches detailed info for a single process by its `pm_id`. Returns a **single ob
 | `watch_delay` | number \| string | Delay before a watch-triggered restart, in milliseconds — **only present when configured** |
 | `windowsHide` | boolean | Windows console-window suppression — **only present when set** |
 
-> Non-conditional `describe` keys are always present and are `null` when PM2 reports no value. The registration settings (`entire_log_path`, `cron_restart`, `max_memory_restart`, `max_restarts`, `min_uptime`, `restart_delay`, `kill_timeout`, `ignore_watch`, `watch_delay`, `windowsHide`) are omitted entirely unless configured, so an absent key means PM2 applied its built-in default.
+> Non-conditional `describe` keys are always present and are `null` when PM2 reports no value. `autostart` is always present and reports the value requested at registration (the agent stores it separately because PM2's own flag must stay truthy on parked processes). The registration settings (`entire_log_path`, `cron_restart`, `max_memory_restart`, `max_restarts`, `min_uptime`, `restart_delay`, `kill_timeout`, `ignore_watch`, `watch_delay`, `windowsHide`) are omitted entirely unless configured, so an absent key means PM2 applied its built-in default.
 
 **`metrics`** is the raw `pm2_env.axm_monitor` map passed through verbatim (keys are metric names such as `Heap Size`; values are whatever pmx reports, typically `{ value, unit }`). It is `{}` for processes without pmx instrumentation (e.g. Python, Go, binaries).
 
@@ -333,7 +335,7 @@ Fetches detailed info for a single process by its `pm_id`. Returns a **single ob
 
 ### POST /start
 
-Registers and launches a new process under PM2. `name`, `script`, `cwd`, and `interpreter` are **required**; every other field is an optional PM2 start option (plus the API-level `targetOs`). The payload is **sanitized before dispatch** (see [Sanitization](#sanitization)) — this API applies no PM2 defaults of its own. When a field is omitted, PM2 applies its own built-in default (see [Defaults & provenance](#defaults--provenance) below).
+Registers a new process under PM2 and starts it immediately unless `autostart` is `false`. `name`, `script`, `cwd`, and `interpreter` are **required**; every other field is an optional PM2 start option (plus the API-level `targetOs` and the agent-level `autostart`). The payload is **sanitized before dispatch** (see [Sanitization](#sanitization)) — this API applies no PM2 defaults of its own. When a field is omitted, PM2 applies its own built-in default (see [Defaults & provenance](#defaults--provenance) below).
 
 The body is validated **twice**:
 
@@ -371,6 +373,7 @@ A `name` that is already registered in PM2 is rejected with `409` — this API n
   "exec_mode": "fork",
   "instances": 1,
   "autorestart": true,
+  "autostart": true,
   "max_restarts": 10,
   "min_uptime": "10s",
   "restart_delay": 4000,
@@ -393,7 +396,8 @@ A `name` that is already registered in PM2 is rejected with `409` — this API n
 | `interpreter_args` | string \| string[] | no | Arguments passed to the interpreter process. Allowlisted by the server's configured interpreter flags (env var `INTERPRETER_FLAGS`, keyed by executable base name); until the server configures rules for an interpreter, any `interpreter_args` for it are rejected with `422`. Everything not allowlisted — including `--require`, `--import`, `-e`, `-c` — is rejected. `path` rules must resolve inside `cwd`. Not allowed with `interpreter: "none"`. |
 | `exec_mode` | `"fork"` | no | Only `"fork"` is accepted (and forced). `"cluster"` is rejected with `422`: PM2 cluster workers fork from the daemon and would inherit the daemon's environment. |
 | `instances` | `1` | no | Only `1` is accepted (and forced); `"max"`, `-1`, floats, and any other count are rejected with `422`. |
-| `autorestart` | boolean | no | Restart automatically on crash. Defaults to `true` (pm2 built-in). Set `false` for one-shot jobs. |
+| `autorestart` | boolean | no | Restart automatically on crash. Defaults to `true` (pm2 built-in). Set `false` for one-shot jobs. Independent of `autostart`. |
+| `autostart` | boolean | no | Start the process at registration. Defaults to `true`. Set `false` to register it in the **stopped** state: it starts only via `POST /restart/:id` or at the next `cron_restart` tick. The requested value is returned by `GET /describe/:id` as `describe.autostart`. |
 | `max_restarts` | number | no | Consecutive unstable-restart limit (a crash within `min_uptime` of launch counts as unstable). At the limit, PM2 marks the process `errored` and stops. `0` is normalized by this API to `autorestart: false` (PM2's zero-limit check would otherwise mark the app errored on its first exit, including a manual stop). Defaults to `16` (pm2 built-in). |
 | `min_uptime` | number \| string | no | Time the app must stay up before its start counts as stable (resets the unstable-restart counter). A number is milliseconds; strings accept `"10s"`, `"500ms"`, `"2m"`, `"1h"`, or a bare number string. Defaults to `1000` (pm2 built-in). Normalized to milliseconds by this API before `pm2.start` — PM2 does numeric math on it, so a raw string would silently disable unstable-restart counting. |
 | `restart_delay` | number \| string | no | Delay before restarting a crashed app, preventing rapid crash loops from spiking CPU. A number is milliseconds; strings accept `"10s"`, `"500ms"`, `"2m"` and are normalized to milliseconds. **No pm2 default** — restarts fire immediately. |
@@ -405,11 +409,11 @@ A `name` that is already registered in PM2 is rejected with `409` — this API n
 | `watch` | boolean \| string[] | no | Restart on file changes. `true` watches the whole tree; an array watches only those paths. Defaults to `false` (pm2 built-in). |
 | `ignore_watch` | string[] | no | Paths/glob patterns excluded from `watch`. No pm2 default. Recommended `["node_modules", "logs", "*.log"]` when `watch` is on — otherwise pm2 restarts on its own log writes. |
 | `watch_delay` | number \| string | no | Delay before restarting a watched process after a change. A number is milliseconds; strings accept durations and are normalized to milliseconds. **No pm2 default** — restarts fire immediately. |
-| `cron_restart` | string | no | Cron expression to periodically restart the process, e.g. `"0 2 * * *"`. No pm2 default. |
+| `cron_restart` | string | no | Cron expression that restarts the process on the given schedule, e.g. `"0 2 * * *"`. Independent of `autorestart`/`autostart`: with `autostart: false` the process is registered idle and first runs at the next tick. No pm2 default. |
 
 **Defaults & provenance:**
 
-Every default listed above is **PM2's own runtime default** — it is applied by PM2 when the field is omitted. This API applies **no** PM2 defaults of its own, but it does sanitize the payload before dispatch (see [Sanitization](#sanitization)). Provenance is stated per field: "(pm2 built-in)" = applied by PM2 if omitted; "No pm2 default" = nothing is applied and PM2 behaves as documented. The one API-level field is `targetOs`, whose default (`"win32"`) is applied by this API for validation.
+Every default listed above is **PM2's own runtime default** — it is applied by PM2 when the field is omitted. This API applies **no** PM2 defaults of its own, but it does sanitize the payload before dispatch (see [Sanitization](#sanitization)). Provenance is stated per field: "(pm2 built-in)" = applied by PM2 if omitted; "No pm2 default" = nothing is applied and PM2 behaves as documented. The API-level fields are `targetOs` (default `"win32"`, used for path validation) and `autostart` (default `true`; `false` registers the process idle without ever forwarding PM2's own flag, which would otherwise block later launches).
 
 **Log timestamps:** this API always starts processes with PM2's `time: true`, so every log line is prefixed with `[YYYY-MM-DD HH:mm:ss]`. Any `time` value in the payload is ignored.
 
@@ -421,6 +425,7 @@ Every default listed above is **PM2's own runtime default** — it is applied by
 - `namespace` is trimmed; empty/whitespace-only values fall back to `"default"`; the resolved value is mirrored into `env.namespace` so the payload's `namespace` always wins.
 - `env` keys are validated (`^[A-Za-z_][A-Za-z0-9_]*$`) and reserved PM2 keys / runtime loader options are rejected with `422`.
 - `exec_mode` is forced to `"fork"` and `instances` to `1`; `max_restarts: 0` becomes `autorestart: false` (`max_restarts` is dropped).
+- `autostart` controls registration, not PM2's flag: `false` registers the process through PM2's `prepare` RPC with `status: "stopped"` and no `instances` (so the cron job is registered but the script is not spawned). The requested value is stored in `pm2_env.xpm_options` for `describe`; PM2's own `autostart` stays truthy so later starts work.
 - `time` is always forced to `true` (see Log timestamps above).
 - `filter_env` is set to every key the agent currently holds, so the agent's own environment is never inherited by the child.
 - Only schema fields are copied to PM2 (explicit pick list); `targetOs` is validation-only and never sent.
@@ -935,6 +940,6 @@ All errors use the envelope with `success: false` and include a `code`; `info` i
 - Cluster mode is disabled: `/start` forces `exec_mode: "fork"` and `instances: 1`; every response row therefore describes a single fork process.
 - `env` values injected via `/start` are applied to the spawned process only, and only the explicit pairs reach the child (the agent's own environment is filtered out via `filter_env`); they are **not echoed back** in responses (all responses are sanitized `ProcessSummary` snapshots). The one exception is `GET /describe/:id`, whose `describe`/`metrics` keys additionally expose `pm_exec_path`, the log/pid paths, `NODE_ENV`, and raw code metrics — but no other env values.
 - `namespace` is normalized and enforced by the API: when omitted or empty/whitespace-only it is sent to PM2 as `"default"` (trimmed), and the resolved value is also mirrored into the process `env` so the payload's `namespace` always wins over the namespace inherited from the agent's own PM2 environment. Namespace is a grouping label, **not** an isolation mechanism for duplicate names: PM2's own start matches processes by `name` only, so `/start` rejects any existing `name` regardless of namespace with `409 PROCESS_NAME_CONFLICT`.
-- `/start` applies no PM2 *defaults* of its own (every default in the table is PM2's), but it validates and sanitizes the payload before dispatch — required/absolute `cwd`, unknown-key rejection, reserved `env`-key rejection, `filter_env`, forced `exec_mode: "fork"`/`instances: 1`, `max_restarts: 0` → `autorestart: false`, forced `time: true`, and an explicit pick list that never forwards `targetOs` (see [Sanitization](#sanitization)). The only API-level field is `targetOs` (used for path validation, default `"win32"`), and `time` is always forced to `true` so log lines carry timestamps.
+- `/start` applies no PM2 *defaults* of its own (every default in the table is PM2's), but it validates and sanitizes the payload before dispatch — required/absolute `cwd`, unknown-key rejection, reserved `env`-key rejection, `filter_env`, forced `exec_mode: "fork"`/`instances: 1`, `max_restarts: 0` → `autorestart: false`, idle registration for `autostart: false`, forced `time: true`, and an explicit pick list that never forwards `targetOs` or `autostart` (see [Sanitization](#sanitization)). The API-level fields are `targetOs` (used for path validation, default `"win32"`) and `autostart` (default `true`, registered idle when `false`); `time` is always forced to `true` so log lines carry timestamps.
 - `windowsHide` defaults to `true` so no console window is spawned per process on Windows hosts; set it to `false` for GUI binaries that need a visible window.
 - **Name/namespace are immutable after start** — PM2 has no rename. To rename, `delete` (optionally with `delete_logs: true`) and `start` under the new name. Logs are named after the name/namespace, so a rename starts new `-out.log`/`-error.log` files.
