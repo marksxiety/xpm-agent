@@ -137,6 +137,10 @@ function buildOptions(
   if (payload.args !== undefined) options.args = payload.args;
   if (payload.interpreter_args !== undefined) options.interpreter_args = payload.interpreter_args;
   if (payload.autorestart !== undefined) options.autorestart = payload.autorestart;
+  // Consumed by the controller to choose between pm2.start and the parked
+  // registration path; it is never forwarded to PM2 as a start option because
+  // PM2 7.1.1 treats autostart:false as "never launch again".
+  if (payload.autostart !== undefined) options.autostart = payload.autostart;
   if (payload.max_memory_restart !== undefined) options.max_memory_restart = payload.max_memory_restart;
   if (payload.increment_var !== undefined) options.increment_var = payload.increment_var;
   if (payload.watch !== undefined) options.watch = payload.watch;
