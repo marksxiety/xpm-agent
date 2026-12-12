@@ -5,6 +5,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.6.0] - 2026-12-12
+
+### Added
+
+- `POST /pm2/start` accepts `autostart` (default `true`). Setting it to `false`
+  registers the process in the stopped state; it starts on
+  `POST /pm2/restart/:id` or at the next `cron_restart` tick.
+  `GET /pm2/describe/:id` returns the requested value as
+  `describe.autostart`.
+
+### Fixed
+
+- Scheduled jobs no longer execute at registration. `cron_restart` is
+  independent of `autorestart`; with `autostart: false` the agent registers
+  through PM2's parked `prepare` path instead of forwarding PM2's own
+  `autostart` flag, which in 7.1.1 also blocks cron and manual launches.
+
 ## [2.5.0] - 2026-11-16
 
 ### Added
