@@ -195,6 +195,7 @@ describe("describeProcessDetails", () => {
             node_version: "20.11.0",
             node_env: "production",
             created_at: new Date(FIXED_CREATED_AT).toISOString(),
+            autostart: true,
             entire_log_path: "C:\\logs\\client-combined.log",
             cron_restart: "0 2 * * *",
             max_memory_restart: "500M",
@@ -223,8 +224,21 @@ describe("describeProcessDetails", () => {
             node_version: null,
             node_env: null,
             created_at: null,
+            autostart: true,
         });
         expect(details.metrics).toEqual({});
+    });
+
+    test("reports the requested idle registration", () => {
+        const details = describeProcessDetails(onlineProcess({
+            pm2_env: {
+                status: "stopped",
+                autostart: true,
+                xpm_options: { autostart: false },
+            } as ProcessDescription["pm2_env"],
+        }));
+
+        expect(details.describe.autostart).toBe(false);
     });
 
     test("passes registration settings through when set", () => {
