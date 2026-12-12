@@ -85,6 +85,7 @@ describe("pm2 describe service", () => {
         expect(info.describe.node_version).toBe("26.3.0");
         expect(info.describe.node_env).toBe("production");
         expect(info.describe.created_at).toBe(new Date(1758246546651).toISOString());
+        expect(info.describe.autostart).toBe(true);
         expect(info.describe.max_restarts).toBe(5);
         expect(info.describe.min_uptime).toBe(1000);
         expect(info.describe.kill_timeout).toBe(1600);
@@ -105,6 +106,7 @@ describe("pm2 describe service", () => {
         expect(info.describe.script_args).toBeNull();
         expect(info.describe.script_path).toBeNull();
         expect(info.describe.created_at).toBeNull();
+        expect(info.describe.autostart).toBe(true);
         expect(info.metrics).toEqual({});
         expect(info.describe.entire_log_path).toBeUndefined();
         expect(info.describe.cron_restart).toBeUndefined();
@@ -118,8 +120,42 @@ describe("pm2 describe service", () => {
         expect(info.describe.windowsHide).toBeUndefined();
     });
 
-    test("returns whatever node metadata pm2_env carries, regardless of interpreter", async () => {
+    test("reports the requested autostart value, preferring the agent metadata", async () => {
         resetState();
+        state.described = [{
+            pm_id: 12,
+            name: "scheduled-job",
+            pm2_env: {
+                status: "stopped",
+                autostart: true,
+                xpm_options: { autostart: false },
+            } as ProcessDescription["pm2_env"],
+        }];
+
+        const response = await processController.describeProcess(12);
+
+        const info = response.info as ProcessDescriptionDetails;
+        expect(info.describe.autostart).toBe(false);
+    });
+
+    test("falls back to PM2's flag for processes registered outside the agent", async () => {
+        resetState();
+        state.described = [{
+            pm_id: 13,
+            name: "cli-job",
+            pm2_env: {
+                status: "stopped",
+                autostart: false,
+            } as ProcessDescription["pm2_env"],
+        }];
+
+        const response = await processController.describeProcess(13);
+
+        const info = response.info as ProcessDescriptionDetails;
+        expect(info.describe.autostart).toBe(false);
+    });
+
+    test("returns whatever node metadata pm2_env carries, regardless of interpreter", async () => {        resetState();
         state.described = [{
             pm_id: 7,
             name: "py-app",
