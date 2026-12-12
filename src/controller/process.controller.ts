@@ -1,6 +1,6 @@
 import { promises as fs } from "node:fs";
 import pm2 from "pm2";
-import type { ProcessDescription, StartOptions } from "pm2";
+import type { Proc, ProcessDescription, StartOptions } from "pm2";
 import type { ApiResponse, ProcessDescriptionDetails, ProcessNameConflict, ProcessSummary, ProcessLogs, ProcessLogsClearResult, ProcessLogSize, LogClearScope, LogStreamSelection, LogStreamType, SystemOverviewWithProcesses } from "../types";
 import { respond } from "../utils/response";
 import { classifyPm2Error } from "../utils/errors";
@@ -10,6 +10,7 @@ import { sanitizeProcessConfigAsync, type SanitizeInput } from "../utils/sanitiz
 import { StartIssue } from "../types/inspect";
 import { getHostMetrics, hostMetricsSampler, type HostMetricsProvider } from "../utils/system";
 import { pm2Connection, type Pm2Connection } from "../pm2/client";
+import { buildParkedStartConfig, getPm2Internals, shouldParkRegistration } from "../pm2/parked-start";
 import { AGENT_NAME, AGENT_NAMESPACE, isHiddenPm2Process } from "../pm2/cli";
 import { config } from "../config";
 
@@ -203,24 +204,44 @@ export class ProcessController {
 
         const namespace = options.namespace ?? "default";
         const logOptions = resolveLogFiles({ name: options.name || options.script || "", namespace });
+        const startOptions = { ...options, ...logOptions };
+        const parked = shouldParkRegistration(options);
 
-        const launchedProcesses = await this.withPM2<ProcessDescription[]>((callback) =>
+        const launchedProcesses = await this.withPM2<ProcessDescription[]>((callback) => {
+          if (parked) {
+            const internals = getPm2Internals(pm2);
+            const parkedConfig = buildParkedStartConfig(startOptions, {
+              pm2Home: internals.pm2_home,
+              agentCwd: process.cwd(),
+            });
+            internals.Client.executeRemote("prepare", parkedConfig, (prepareError, result) => {
+              callback(prepareError, toProcessDescriptions(result as Proc | Proc[] | undefined));
+            });
+            return;
+          }
+
+          // autostart is agent-level only: never forward it to PM2, whose
+          // autostart:false would also block later launches in 7.1.1.
+          const launchOptions = { ...startOptions };
+          delete launchOptions.autostart;
           pm2.start(
-            { ...options, ...logOptions },
+            launchOptions,
             (startError, processes) => callback(startError, toProcessDescriptions(processes)),
-          ),
-          true // auto-save when starting a process
-        );
+          );
+        }, true); // auto-save so the parked/started state survives a reboot
         const launchedProcessIds = launchedProcesses
           .map((process) => process.pm_id ?? (process.pm2_env as { pm_id?: number } | undefined)?.pm_id)
           .filter((processId): processId is number => typeof processId === "number" && processId >= 0);
+        const successMessage = parked
+          ? "PM2 process registered successfully"
+          : "PM2 process started successfully";
         if (launchedProcessIds.length === 0)
-          return respond("PM2 process started successfully", launchedProcesses.map(summarizeProcess));
+          return respond(successMessage, launchedProcesses.map(summarizeProcess));
         const listResponse = await this.listProcesses();
         if (!listResponse.success) return listResponse;
         const allProcesses = listResponse.info ?? [];
         return respond(
-          "PM2 process started successfully",
+          successMessage,
           allProcesses.filter((process) => launchedProcessIds.includes(process.pm_id)),
         );
       } catch (error) {
