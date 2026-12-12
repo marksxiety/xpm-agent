@@ -19,12 +19,21 @@ export interface CanaryContext {
 export const PAYLOAD_ENV = { FOO: "bar" };
 export const APP_NAME = "canary-app";
 export const APP_NAMESPACE = "canary";
+export const SCHEDULED_APP_NAME = "canary-cron";
+export const SCHEDULED_RUNS_FILE = "scheduled-runs.log";
+export const SCHEDULED_ENV_FILE = "scheduled-child-env.json";
 
 const DUMP_SCRIPT = `const fs = require("fs");
 const path = require("path");
 fs.writeFileSync(path.join(__dirname, "child-env.json"), JSON.stringify(process.env, null, 2));
 // Stay alive so PM2 keeps the process online across restart/reload/resurrect.
 setInterval(() => {}, 1000);
+`;
+
+const SCHEDULED_SCRIPT = `const fs = require("fs");
+const path = require("path");
+fs.appendFileSync(path.join(__dirname, ${JSON.stringify(SCHEDULED_RUNS_FILE)}), new Date().toISOString() + "\\n");
+fs.writeFileSync(path.join(__dirname, ${JSON.stringify(SCHEDULED_ENV_FILE)}), JSON.stringify(process.env, null, 2));
 `;
 
 /**
@@ -207,6 +216,7 @@ export async function waitForDaemon(context: CanaryContext, timeoutMs = 20000): 
 export async function prepareAppDir(context: CanaryContext): Promise<void> {
   await fs.mkdir(context.appDir, { recursive: true });
   await fs.writeFile(path.join(context.appDir, "dump-env.js"), DUMP_SCRIPT, "utf8");
+  await fs.writeFile(path.join(context.appDir, "scheduled-run.js"), SCHEDULED_SCRIPT, "utf8");
 }
 
 export function targetOs(): "win32" | "linux" {
@@ -242,6 +252,113 @@ export async function postCanaryRoute(route: string): Promise<void> {
   const { createApp } = await import("../../../index");
   const response = await createApp().handle(new Request(`http://localhost${route}`, { method: "POST" }));
   expect(response.status).toBe(200);
+}
+
+export async function deleteCanaryProcess(pmId: number): Promise<void> {
+  const { createApp } = await import("../../../index");
+  const response = await createApp().handle(
+    new Request(`http://localhost/pm2/delete/${pmId}`, { method: "DELETE" }),
+  );
+  expect(response.status).toBe(200);
+}
+
+async function getJson(route: string): Promise<{ info?: unknown }> {
+  const { createApp } = await import("../../../index");
+  const response = await createApp().handle(new Request(`http://localhost${route}`));
+  expect(response.status).toBe(200);
+  return (await response.json()) as { info?: unknown };
+}
+
+/** Starts the one-shot canary job parked (`autostart:false`) on the given cron. */
+export async function startScheduledCanaryChild(
+  context: CanaryContext,
+  cron: string,
+): Promise<number> {
+  const { createApp } = await import("../../../index");
+  const response = await createApp().handle(
+    new Request("http://localhost/pm2/start", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        name: SCHEDULED_APP_NAME,
+        namespace: APP_NAMESPACE,
+        targetOs: targetOs(),
+        cwd: context.appDir,
+        script: "scheduled-run.js",
+        interpreter: process.execPath,
+        autorestart: false,
+        autostart: false,
+        cron_restart: cron,
+      }),
+    }),
+  );
+  expect(response.status).toBe(200);
+  const body = (await response.json()) as { info?: Array<{ pm_id?: number }> };
+  const pmId = body.info?.[0]?.pm_id;
+  expect(typeof pmId).toBe("number");
+  return pmId as number;
+}
+
+export async function describeCanaryProcess(pmId: number): Promise<Record<string, unknown>> {
+  const body = await getJson(`/pm2/describe/${pmId}`);
+  const info = body.info as { describe?: Record<string, unknown> } | undefined;
+  if (info?.describe === undefined) throw new Error(`missing describe for pm_id ${pmId}`);
+  return info.describe;
+}
+
+/** Polls describe until the process reports the expected lifecycle status. */
+export async function waitForCanaryStatus(
+  pmId: number,
+  expected: string,
+  timeoutMs = 10000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  let lastSummary: Record<string, unknown> | undefined;
+  while (Date.now() < deadline) {
+    const body = await getJson(`/pm2/describe/${pmId}`);
+    const summary = (body.info as { summary?: Record<string, unknown> } | undefined)?.summary;
+    lastSummary = summary;
+    if (summary?.status === expected) return;
+    await Bun.sleep(200);
+  }
+  throw new Error(
+    `timed out waiting for pm_id ${pmId} to report status ${expected} (last ${JSON.stringify(lastSummary)})`,
+  );
+}
+
+export async function findCanaryProcessByName(name: string): Promise<{ pm_id: number }> {
+  const body = await getJson("/pm2/list");
+  const processes = (body.info ?? []) as Array<{ name?: string; pm_id?: number }>;
+  const match = processes.find((process) => process.name === name);
+  if (match === undefined || typeof match.pm_id !== "number") {
+    throw new Error(`process ${name} not found after resurrect`);
+  }
+  return { pm_id: match.pm_id };
+}
+
+export async function countScheduledRuns(context: CanaryContext): Promise<number> {
+  try {
+    const content = await fs.readFile(path.join(context.appDir, SCHEDULED_RUNS_FILE), "utf8");
+    return content.split(/\r?\n/).filter((line) => line.trim() !== "").length;
+  } catch {
+    return 0;
+  }
+}
+
+/** Waits for the cron tick to launch the parked job at least `atLeast` times. */
+export async function waitForScheduledRuns(
+  context: CanaryContext,
+  atLeast: number,
+  timeoutMs = 20000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if ((await countScheduledRuns(context)) >= atLeast) return;
+    await Bun.sleep(200);
+  }
+  throw new Error(
+    `scheduled job ran ${await countScheduledRuns(context)} times, expected at least ${atLeast}`,
+  );
 }
 
 export async function waitForEnvDump(context: CanaryContext, timeoutMs = 20000): Promise<Record<string, string>> {
