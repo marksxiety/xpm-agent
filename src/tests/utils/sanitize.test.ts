@@ -193,6 +193,12 @@ describe("sanitizeProcessConfig", () => {
     expect(options?.time).toBe(true);
   });
 
+  test("carries autostart for the controller without changing its meaning", () => {
+    expect(sanitize({ ...VALID_PAYLOAD, autostart: false }).options?.autostart).toBe(false);
+    expect(sanitize({ ...VALID_PAYLOAD, autostart: true }).options?.autostart).toBe(true);
+    expect(sanitize(VALID_PAYLOAD).options?.autostart).toBeUndefined();
+  });
+
   test("drops the API-only targetOs field", () => {
     const { options } = sanitize({
       ...VALID_PAYLOAD,
