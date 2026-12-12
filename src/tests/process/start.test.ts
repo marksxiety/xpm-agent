@@ -18,10 +18,29 @@ const state = {
     connectError: null as Error | null,
     startOpts: null as StartOptions | null,
     dumpCalls: 0,
+    prepared: [] as ProcessDescription[],
+    prepareCalls: 0,
+    prepareError: null as Error | null,
+    prepareMethod: null as string | null,
+    preparePayload: null as Record<string, unknown> | null,
+    pm2Home: join(tmpdir(), "xpm-start-pm2-home"),
 };
 
 mock.module("pm2", () => ({
     default: {
+        get pm2_home() { return state.pm2Home; },
+        Client: {
+            executeRemote(
+                method: string,
+                payload: unknown,
+                cb: (err?: Error | null, result?: unknown) => void,
+            ) {
+                state.prepareCalls += 1;
+                state.prepareMethod = method;
+                state.preparePayload = payload as Record<string, unknown>;
+                cb(state.prepareError, state.prepared);
+            },
+        },
         connect(cb: (err?: Error | null) => void) { cb(state.connectError); },
         disconnect() { },
         start(opts: StartOptions, cb: (err?: Error | null, procs?: Proc | Proc[]) => void) {
@@ -92,6 +111,11 @@ function resetState() {
     state.connectError = null;
     state.startOpts = null;
     state.dumpCalls = 0;
+    state.prepared = [];
+    state.prepareCalls = 0;
+    state.prepareError = null;
+    state.prepareMethod = null;
+    state.preparePayload = null;
     pm2Connection.reset();
 }
 
@@ -237,6 +261,66 @@ describe("pm2 start service", () => {
 
         expect(state.startOpts?.autorestart).toBe(false);
         expect(state.startOpts?.max_restarts).toBeUndefined();
+    });
+
+    test("registers autostart:false through PM2's parked prepare RPC", async () => {
+        resetState();
+        const home = await mkdtemp(join(tmpdir(), "xpm-parked-home-"));
+        const previousHome = process.env.PM2_HOME;
+        process.env.PM2_HOME = home;
+        state.pm2Home = home;
+        state.prepared = [{
+            pm_id: 11,
+            name: "my-app",
+            pm2_env: {
+                pm_id: 11,
+                name: "my-app",
+                status: "stopped",
+                namespace: "example",
+                exec_mode: "fork",
+                autostart: true,
+                xpm_options: { autostart: false },
+                env: { namespace: "example" },
+            } as ProcessDescription["pm2_env"],
+        }];
+
+        try {
+            const response = await processController.startProcess({
+                ...VALID_PAYLOAD,
+                autorestart: false,
+                autostart: false,
+                cron_restart: "*/5 * * * *",
+            });
+
+            expect(response.success).toBe(true);
+            expect(response.message).toBe("PM2 process registered successfully");
+            expect(state.startCalls).toBe(0);
+            expect(state.prepareCalls).toBe(1);
+            expect(state.prepareMethod).toBe("prepare");
+            expect(state.preparePayload?.status).toBe("stopped");
+            expect("instances" in (state.preparePayload ?? {})).toBe(false);
+            // PM2's own flag stays truthy so cron/manual launches work.
+            expect(state.preparePayload?.autostart).toBe(true);
+            expect(state.preparePayload?.xpm_options).toEqual({ autostart: false });
+            expect(state.preparePayload?.cron_restart).toBe("*/5 * * * *");
+            expect(state.dumpCalls).toBe(1);
+        } finally {
+            if (previousHome === undefined) delete process.env.PM2_HOME;
+            else process.env.PM2_HOME = previousHome;
+            state.pm2Home = join(tmpdir(), "xpm-start-pm2-home");
+            await rm(home, { recursive: true, force: true });
+        }
+    });
+
+    test("starts immediately when autostart is true and never forwards the flag to PM2", async () => {
+        resetState();
+        state.started = [{ name: "my-app" }];
+
+        await processController.startProcess({ ...VALID_PAYLOAD, autostart: true });
+
+        expect(state.startCalls).toBe(1);
+        expect(state.prepareCalls).toBe(0);
+        expect(state.startOpts?.autostart).toBeUndefined();
     });
 
     test("returns 422 with the issue list when cwd is relative", async () => {
