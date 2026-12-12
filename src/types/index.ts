@@ -83,6 +83,8 @@ export interface ProcessDescribeDetails {
     node_version: string | null;
     node_env: string | null;
     created_at: string | null;
+    /** Requested at registration; false means the process was added idle. */
+    autostart?: boolean;
     entire_log_path?: string;
     cron_restart?: string;
     max_memory_restart?: number | string;
