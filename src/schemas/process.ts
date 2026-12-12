@@ -124,7 +124,13 @@ export const StartPayload = t.Object({
   })),
   autorestart: t.Optional(t.Boolean({
     description:
-      "Restart the process automatically when it crashes. Defaults to `true` (pm2 built-in). Set `false` for one-shot jobs (e.g. `schedule:work`).",
+      "Restart the process automatically when it crashes. Defaults to `true` (pm2 built-in). Set `false` for one-shot jobs (e.g. `schedule:work`). Independent of `autostart`, which controls whether the process is spawned at registration.",
+    examples: [true, false],
+    default: true,
+  })),
+  autostart: t.Optional(t.Boolean({
+    description:
+      "Start the process at registration. Defaults to `true`. Set `false` to register it in the **stopped** state: it then starts only via `POST /pm2/restart/:id` or at the next `cron_restart` tick. Independent of `autorestart`. The requested value is reported by `GET /pm2/describe/:id` as `describe.autostart`.",
     examples: [true, false],
     default: true,
   })),
@@ -189,7 +195,7 @@ export const StartPayload = t.Object({
   })),
   cron_restart: t.Optional(t.String({
     description:
-      "Cron expression to periodically restart the process, e.g. `'*/5 * * * *'`. No pm2 default.",
+      "Cron expression that restarts the process on the given schedule, e.g. `'*/5 * * * *'`. Independent of `autorestart` and `autostart`: with `autostart: false` the process is registered idle and first runs at the next tick; with `autostart: true` it runs immediately and then at every tick. No pm2 default.",
     examples: ["*/5 * * * *"],
   })),
 }, {
@@ -206,6 +212,7 @@ export const StartPayload = t.Object({
     exec_mode: "fork",
     instances: 1,
     autorestart: true,
+    autostart: true,
     max_restarts: 10,
     windowsHide: true,
     watch: false,
