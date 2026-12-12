@@ -106,7 +106,7 @@ export const ProcessMetrics: OpenAPIV3.SchemaObject = {
 export const ProcessDescribeDetails: OpenAPIV3.SchemaObject = {
   type: "object",
   description:
-    "Process-table fields mirroring `pm2 describe`. Non-conditional keys are always present (`null` when PM2 reports no value); the registration settings (`entire_log_path`, `cron_restart`, `max_memory_restart`, `max_restarts`, `min_uptime`, `restart_delay`, `kill_timeout`, `ignore_watch`, `watch_delay`, `windowsHide`) are included only when configured — an absent key means PM2 applied its built-in default.",
+    "Process-table fields mirroring `pm2 describe`. Non-conditional keys are always present (`null` when PM2 reports no value). `autostart` is always present and reports the value requested at registration (`false` means the process was added idle). The registration settings (`entire_log_path`, `cron_restart`, `max_memory_restart`, `max_restarts`, `min_uptime`, `restart_delay`, `kill_timeout`, `ignore_watch`, `watch_delay`, `windowsHide`) are included only when configured — an absent key means PM2 applied its built-in default.",
   properties: {
     version: { type: "string", nullable: true, description: "App version as recorded by PM2" },
     script_path: { type: "string", nullable: true, description: "Resolved path of the launched script (`pm_exec_path`)" },
@@ -127,6 +127,7 @@ export const ProcessDescribeDetails: OpenAPIV3.SchemaObject = {
     node_version: { type: "string", nullable: true, description: "Node/Bun-reported runtime version; `null` for non-Node/Bun interpreters" },
     node_env: { type: "string", nullable: true, description: "`NODE_ENV` from the process environment; `null` when unset" },
     created_at: { type: "string", format: "date-time", nullable: true, description: "Process creation time (ISO 8601); `null` when unavailable" },
+    autostart: { type: "boolean", description: "Value requested at registration; `false` means the process was added idle" },
     entire_log_path: { type: "string", description: "Combined log path — only present when configured" },
     cron_restart: { type: "string", description: "Cron restart expression — only present when configured" },
     max_memory_restart: {
