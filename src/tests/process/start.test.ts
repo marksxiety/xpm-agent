@@ -87,6 +87,9 @@ beforeAll(async () => {
         cwd: fixtureDir,
         script: "server.js",
         args: ["--port", "3000"],
+        // Windows-only path: safe because pm2.start is mocked below, so PM2
+        // never runs `which` on it. Tests that hit real PM2 internals (the
+        // parked prepare path) override it with process.execPath.
         interpreter: "C:\\Program Files\\nodejs\\node.exe",
         exec_mode: "fork",
         instances: 1,
@@ -287,6 +290,12 @@ describe("pm2 start service", () => {
         try {
             const response = await processController.startProcess({
                 ...VALID_PAYLOAD,
+                // This is the only start test that reaches real PM2 internals:
+                // God.prepare's resolveAppAttributes runs Common's `which` on the
+                // interpreter, so it must exist on the host. VALID_PAYLOAD's
+                // Windows-only path is fine for the mocked pm2.start tests but
+                // cannot resolve on a POSIX runner (e.g. GitHub Actions).
+                interpreter: process.execPath,
                 autorestart: false,
                 autostart: false,
                 cron_restart: "*/5 * * * *",
