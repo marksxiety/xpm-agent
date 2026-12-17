@@ -9,7 +9,7 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "start": "node dist/index.js",
-    "test": "bun test"
+    "test": "vitest run"
   },
   "dependencies": {
     "pm2": "7.1.1",
@@ -17,7 +17,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
-    "bun-types": "latest",
-    "typescript": "~6.0.0"
+    "typescript": "~6.0.0",
+    "vitest": "^4.0.0"
   }
 }
