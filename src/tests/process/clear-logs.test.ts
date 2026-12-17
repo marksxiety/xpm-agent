@@ -1,4 +1,4 @@
-import { describe, expect, mock, test, beforeEach, afterAll } from "bun:test";
+import { describe, expect, vi, test, beforeEach, afterAll } from "vitest";
 import path from "node:path";
 import os from "node:os";
 import fs from "node:fs/promises";
@@ -17,13 +17,13 @@ const ROTATED_OUT = [
 ];
 const ROTATED_ERROR = [path.join(TEMP_DIR, "my-app-error__2026-01-01_00-00-00.log")];
 
-const state = {
+const state = vi.hoisted(() => ({
   described: [] as ProcessDescription[],
   describeError: null as Error | null,
   connectError: null as Error | null,
-};
+}));
 
-mock.module("pm2", () => ({
+vi.mock("pm2", () => ({
   default: {
     connect(cb: (err?: Error | null) => void) { cb(state.connectError); },
     disconnect() { },
