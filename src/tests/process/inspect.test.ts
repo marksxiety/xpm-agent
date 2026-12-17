@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import { inspect } from "../../utils/inspect";
 import type { Static } from "elysia";
 import { StartPayload } from "../../schemas/process";
