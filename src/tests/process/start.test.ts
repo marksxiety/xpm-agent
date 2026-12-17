@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, vi, test } from "vitest";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,7 +6,7 @@ import type { ProcessDescription, StartOptions, Proc } from "pm2";
 import type { ApiResponse, ProcessSummary } from "../../types";
 import { StartIssue } from "../../types/inspect";
 
-const state = {
+const state = vi.hoisted(() => ({
     started: [] as ProcessDescription[],
     list: [] as ProcessDescription[],
     listAfterStart: null as ProcessDescription[] | null,
@@ -23,10 +23,10 @@ const state = {
     prepareError: null as Error | null,
     prepareMethod: null as string | null,
     preparePayload: null as Record<string, unknown> | null,
-    pm2Home: join(tmpdir(), "xpm-start-pm2-home"),
-};
+    pm2Home: "",
+}));
 
-mock.module("pm2", () => ({
+vi.mock("pm2", () => ({
     default: {
         get pm2_home() { return state.pm2Home; },
         Client: {
@@ -63,7 +63,7 @@ mock.module("pm2", () => ({
 }));
 
 // The paths phase stats the real filesystem, so route tests need a real cwd
-// with a real script. A global mock.module("../../utils/paths") leaked into
+// with a real script. A global vi.mock("../../utils/paths") leaked into
 // other test files, so the fixture below replaces it. Real cwd-vs-script
 // behavior is covered in paths.test.ts.
 const { processController } = await import("../../controller/process.controller");
@@ -77,6 +77,7 @@ beforeAll(async () => {
     // The suite's .env sets AUTH_TOKEN; the route tests post without one, so
     // clear it here instead of relying on auth.test.ts running first.
     delete process.env.AUTH_TOKEN;
+    state.pm2Home = join(tmpdir(), "xpm-start-pm2-home");
 
     fixtureDir = await mkdtemp(join(tmpdir(), "xpm-start-"));
     await writeFile(join(fixtureDir, "server.js"), "console.log(1)");
