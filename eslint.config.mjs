@@ -30,7 +30,23 @@ export default tseslint.config(
     },
   },
   {
-    // Standalone Node/CommonJS package: unrelated to the Bun + TypeScript app.
+    files: ["**/*.cjs"],
+    languageOptions: {
+      ecmaVersion: "latest",
+      sourceType: "commonjs",
+      globals: {
+        module: "readonly",
+        __dirname: "readonly",
+        require: "readonly",
+        process: "readonly",
+      },
+    },
+    rules: {
+      "@typescript-eslint/no-require-imports": "off",
+    },
+  },
+  {
+    // Standalone Node/CommonJS package: unrelated to the root TypeScript app.
     files: ["exporter/**/*.js"],
     languageOptions: {
       ecmaVersion: "latest",
