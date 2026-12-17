@@ -1,4 +1,4 @@
-import { expect } from "bun:test";
+import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import fs from "node:fs/promises";
@@ -6,6 +6,10 @@ import { createRequire } from "node:module";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const helpersDir = path.dirname(fileURLToPath(import.meta.url));
 
 const require = createRequire(import.meta.url);
 
@@ -175,8 +179,9 @@ export function rpcSocketPath(context: CanaryContext): string {
 
 /** Spawns the isolated daemon detached; returns its pid. */
 export function launchIsolatedDaemon(context: CanaryContext, extraEnv: Record<string, string> = {}): number {
-  const daemonPath = path.join(import.meta.dir, "isolated-daemon.ts");
-  const child = spawn(process.execPath, [daemonPath], {
+  const daemonPath = path.join(helpersDir, "isolated-daemon.ts");
+  const tsxLoader = require.resolve("tsx");
+  const child = spawn(process.execPath, ["--import", pathToFileURL(tsxLoader).href, daemonPath], {
     env: { ...process.env, ...extraEnv },
     cwd: context.appDir,
     detached: true,
@@ -208,7 +213,7 @@ export async function waitForDaemon(context: CanaryContext, timeoutMs = 20000): 
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (existsSync(pidFile) && (await canConnect(socketPath))) return;
-    await Bun.sleep(100);
+    await sleep(100);
   }
   throw new Error(`Timed out waiting for the isolated PM2 daemon (${socketPath})`);
 }
@@ -241,17 +246,17 @@ export async function startCanaryChild(context: CanaryContext): Promise<number> 
       }),
     }),
   );
-  expect(response.status).toBe(200);
+  assert.equal(response.status, 200);
   const body = (await response.json()) as { info?: Array<{ pm_id?: number }> };
   const pmId = body.info?.[0]?.pm_id;
-  expect(typeof pmId).toBe("number");
+  assert.equal(typeof pmId, "number");
   return pmId as number;
 }
 
 export async function postCanaryRoute(route: string): Promise<void> {
   const { createApp } = await import("../../../index");
   const response = await createApp().handle(new Request(`http://localhost${route}`, { method: "POST" }));
-  expect(response.status).toBe(200);
+  assert.equal(response.status, 200);
 }
 
 export async function deleteCanaryProcess(pmId: number): Promise<void> {
@@ -259,13 +264,13 @@ export async function deleteCanaryProcess(pmId: number): Promise<void> {
   const response = await createApp().handle(
     new Request(`http://localhost/pm2/delete/${pmId}`, { method: "DELETE" }),
   );
-  expect(response.status).toBe(200);
+  assert.equal(response.status, 200);
 }
 
 async function getJson(route: string): Promise<{ info?: unknown }> {
   const { createApp } = await import("../../../index");
   const response = await createApp().handle(new Request(`http://localhost${route}`));
-  expect(response.status).toBe(200);
+  assert.equal(response.status, 200);
   return (await response.json()) as { info?: unknown };
 }
 
@@ -292,10 +297,10 @@ export async function startScheduledCanaryChild(
       }),
     }),
   );
-  expect(response.status).toBe(200);
+  assert.equal(response.status, 200);
   const body = (await response.json()) as { info?: Array<{ pm_id?: number }> };
   const pmId = body.info?.[0]?.pm_id;
-  expect(typeof pmId).toBe("number");
+  assert.equal(typeof pmId, "number");
   return pmId as number;
 }
 
@@ -319,7 +324,7 @@ export async function waitForCanaryStatus(
     const summary = (body.info as { summary?: Record<string, unknown> } | undefined)?.summary;
     lastSummary = summary;
     if (summary?.status === expected) return;
-    await Bun.sleep(200);
+    await sleep(200);
   }
   throw new Error(
     `timed out waiting for pm_id ${pmId} to report status ${expected} (last ${JSON.stringify(lastSummary)})`,
@@ -354,7 +359,7 @@ export async function waitForScheduledRuns(
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if ((await countScheduledRuns(context)) >= atLeast) return;
-    await Bun.sleep(200);
+    await sleep(200);
   }
   throw new Error(
     `scheduled job ran ${await countScheduledRuns(context)} times, expected at least ${atLeast}`,
@@ -367,7 +372,7 @@ export async function waitForEnvDump(context: CanaryContext, timeoutMs = 20000):
     try {
       return JSON.parse(await fs.readFile(context.dumpFile, "utf8")) as Record<string, string>;
     } catch {
-      await Bun.sleep(100);
+      await sleep(100);
     }
   }
   throw new Error(`Timed out waiting for ${context.dumpFile}`);
@@ -395,7 +400,7 @@ export async function cleanupCanary(context: CanaryContext, daemonPid?: number):
           resolve();
         }
       }),
-      Bun.sleep(5000),
+      sleep(5000),
     ]);
   }
 
@@ -433,16 +438,16 @@ function isAllowedKey(key: string): boolean {
 }
 
 export function assertIsolatedEnvironment(environment: Record<string, string>): void {
-  expect(environment.FOO).toBe("bar");
-  expect(readKey(environment, "CANARY_SECRET")).toBeUndefined();
+  assert.equal(environment.FOO, "bar");
+  assert.equal(readKey(environment, "CANARY_SECRET"), undefined);
 
   const payloadKeys = new Set([...Object.keys(PAYLOAD_ENV), "namespace"]);
   const leaks = Object.keys(process.env)
     .filter((key) => !payloadKeys.has(key) && !isAllowedKey(key))
     .map((key) => ({ key, value: readKey(environment, key) }))
     .filter((entry) => entry.value !== undefined);
-  expect(leaks).toEqual([]);
+  assert.deepEqual(leaks, []);
 
   const unexpected = Object.keys(environment).filter((key) => !isAllowedKey(key) && !(key in PAYLOAD_ENV));
-  expect(unexpected).toEqual([]);
+  assert.deepEqual(unexpected, []);
 }
