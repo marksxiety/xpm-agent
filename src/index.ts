@@ -1,4 +1,5 @@
 import { Elysia } from "elysia";
+import { node } from "@elysiajs/node";
 import cors from "@elysiajs/cors";
 import swagger from "@elysiajs/swagger";
 import type { StartOptions } from "pm2";
@@ -10,10 +11,7 @@ import { processController } from "./controller/process.controller";
 import { systemController } from "./controller/system.controller";
 import { getRouteMeta } from "./meta/process";
 import { getSystemRouteMeta } from "./meta/system";
-import { config, validateConfig } from "./config";
-import { formatPortError, formatPortInUseError, resolveServerPort, STARTUP_ERROR_EXIT_CODE } from "./utils/port";
-import { findListeningPidsOnHost, findProcessName } from "./utils/port-usage";
-import { warmUpHostMetrics } from "./utils/system";
+import { config } from "./config";
 import PackageJson from "../package.json";
 
 export const pm2Routes = new Elysia({ prefix: "/pm2" })
@@ -53,7 +51,7 @@ export const pm2Routes = new Elysia({ prefix: "/pm2" })
 export const createApp = () =>
   // normalize: false keeps unknown body/query keys as validation errors (422)
   // instead of silently stripping them.
-  new Elysia({ normalize: false })
+  new Elysia({ normalize: false, adapter: node() })
     .onRequest(({ request, set }) => {
       const origin = request.headers.get("Origin");
       if (origin && !config.CORS_ORIGIN.includes(origin)) {
@@ -79,47 +77,3 @@ export const createApp = () =>
     )
     .get("/", () => systemController.getRootStatus(), getSystemRouteMeta("root"))
     .use(pm2Routes);
-
-const normalizePath = (filePath: string) => filePath.replaceAll("\\", "/").toLowerCase();
-
-// PM2 7.x launches Bun apps through its own wrapper (ProcessContainerForkBun.js),
-// which loads this file via require() instead of running it directly. That makes
-// import.meta.main false, so the server would never start. PM2 sets pm_exec_path
-// to the app's real path — matching it tells us PM2 intends this file to be the entry.
-const isPm2EntryPoint = process.env.pm_exec_path !== undefined && normalizePath(import.meta.path) === normalizePath(process.env.pm_exec_path);
-
-if (import.meta.main || isPm2EntryPoint) {
-  const resolution = resolveServerPort(process.env.SERVER_PORT);
-  if (!resolution.ok) {
-    console.error(`xpm-agent failed to start: ${resolution.message}`);
-    process.exit(STARTUP_ERROR_EXIT_CODE);
-  }
-
-  const listeningPids = findListeningPidsOnHost(resolution.port) ?? [];
-  if (listeningPids.length > 0) {
-    const [pid] = listeningPids;
-    const processName = pid === undefined ? undefined : findProcessName(pid);
-    console.error(`xpm-agent failed to start: ${formatPortInUseError(resolution.port, pid, processName)}`);
-    process.exit(STARTUP_ERROR_EXIT_CODE);
-  }
-
-  // Start the fixed-window host sampler so the first /system call already has
-  // a timestamped snapshot instead of paying the warm-up window.
-  warmUpHostMetrics();
-  try {
-    validateConfig();
-  } catch (error) {
-    console.error(`xpm-agent failed to start: ${error instanceof Error ? error.message : String(error)}`);
-    process.exit(STARTUP_ERROR_EXIT_CODE);
-  }
-  try {
-    // reusePort stays false (Elysia defaults it to true), but Windows can still
-    // let Bun bind over a listener that did not set SO_EXCLUSIVEADDRUSE, so the
-    // OS listener check above — not this bind — is the reliable port guard.
-    const app = createApp().listen({ port: resolution.port, reusePort: false });
-    console.log(`PM2 API is running at ${app.server?.hostname}:${app.server?.port}`);
-  } catch (error) {
-    console.error(`xpm-agent failed to start: ${formatPortError(resolution.port, error)}`);
-    process.exit(STARTUP_ERROR_EXIT_CODE);
-  }
-}
