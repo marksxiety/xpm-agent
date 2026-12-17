@@ -1,4 +1,4 @@
-import { test, expect } from "bun:test";
+import { test, expect } from "vitest";
 import { parseConfig } from "../src/config";
 
 test("parseConfig requires every EXPORTER_* variable", () => {

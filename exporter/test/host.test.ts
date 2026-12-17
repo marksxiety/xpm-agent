@@ -1,4 +1,4 @@
-import { test, expect } from "bun:test";
+import { test, expect } from "vitest";
 import { getHostMetrics, toPercent } from "../src/host";
 import { makeHost } from "./support/make-host";
 
