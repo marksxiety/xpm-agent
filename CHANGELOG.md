@@ -5,6 +5,30 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- The agent now runs on Node.js (Node 24 LTS recommended; minimum Node 22.18)
+  instead of Bun. Elysia continues to serve the API through `@elysiajs/node`,
+  so routes, schemas, validation, Swagger, auth/CORS hooks, and error responses
+  are unchanged.
+- The production build is now `dist/server.mjs` (esbuild ESM bundle) and PM2
+  launches the agent with `interpreter: "node"`.
+- `.env` and `.env.production` are loaded by `src/config/load-env.ts`
+  (production file overrides base; real process env wins). `ecosystem.config.js`
+  only injects `NODE_ENV=production`.
+- Subprocess calls use `node:child_process.spawnSync` with a 16 MB buffer; the
+  port preflight bind probe uses `node:net`.
+- Tests and the exporter test suite migrated from `bun:test` to Vitest; added a
+  `dist/server.mjs` parked-start integration test against an isolated PM2 daemon.
+
+### Upgrade notes
+
+- On an existing host, re-register the agent once so PM2 replaces the old Bun
+  interpreter/script: `pm2 delete xpm-agent`, then
+  `pm2 start ecosystem.config.js --env production`, then `pm2 save`.
+
 ## [2.6.0] - 2026-12-12
 
 ### Added
