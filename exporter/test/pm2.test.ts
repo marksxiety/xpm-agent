@@ -1,4 +1,4 @@
-import { test, expect, mock } from "bun:test";
+import { test, expect, vi } from "vitest";
 import { collect, pm2List, type Pm2ListAdapter } from "../src/pm2";
 import type { HostMetricsSource } from "../src/host";
 import { makeProc } from "./support/make-proc";
@@ -12,11 +12,25 @@ test("collect uses the injected pm2 adapter", async () => {
   expect(body).toContain('pm2_status{name="injected",namespace="default"} 9');
 });
 
+vi.mock("pm2", () => ({
+  list: (callback: (error: Error | null, list?: readonly unknown[]) => void) =>
+    callback(null, [
+      {
+        pm_id: 42,
+        name: "mocked",
+        monit: { cpu: 1, memory: 1024 },
+        pm2_env: {
+          status: "online",
+          namespace: "default",
+          pm_uptime: 0,
+          restart_time: 0,
+          unstable_restarts: 0,
+        },
+      },
+    ]),
+}));
+
 test("mocks the pm2 module (callback -> promise)", async () => {
-  mock.module("pm2", () => ({
-    list: (callback: (error: Error | null, list?: readonly unknown[]) => void) =>
-      callback(null, [makeProc({ pm_id: 42, name: "mocked" })]),
-  }));
   const pm2 = (await import("pm2")) as unknown as Pm2ListAdapter;
   const body = await collect({ pm2, host: makeHost() });
   expect(body).toContain('name="mocked"');
