@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The agent now runs on Node.js (Node 24 LTS recommended; minimum Node 22.18)
+- The agent now runs on Node.js (Node 24 LTS recommended; minimum Node 22.17)
   instead of Bun. Elysia continues to serve the API through `@elysiajs/node`,
   so routes, schemas, validation, Swagger, auth/CORS hooks, and error responses
   are unchanged.
