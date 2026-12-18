@@ -11,7 +11,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Windows%20only-0078D6" alt="Platform: Windows only">
-  <img src="https://img.shields.io/badge/Node.js-24%20LTS%20%7C%2022.18%2B-339933?logo=nodedotjs&logoColor=white" alt="Node.js 24 LTS or 22.18+">
+  <img src="https://img.shields.io/badge/Node.js-24%20LTS%20%7C%2022.17%2B-339933?logo=nodedotjs&logoColor=white" alt="Node.js 24 LTS or 22.17+">
   <img src="https://img.shields.io/badge/PM2-7.1.1-2B037A?logo=pm2&logoColor=white" alt="PM2 7.1.1">
 </p>
 
