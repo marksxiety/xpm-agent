@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, test } from "vitest";
 import { spawnSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -33,7 +34,10 @@ function readLoaderEnv(cwd: string, overrides: Record<string, string | undefined
     else env[key] = value;
   }
 
-  const script = `await import(${JSON.stringify(loaderSource)});
+  const probePath = path.join(cwd, ".xpm-load-env-probe.mjs");
+  writeFileSync(
+    probePath,
+    `import ${JSON.stringify(loaderSource)};
 process.stdout.write(JSON.stringify({
   NODE_ENV: process.env.NODE_ENV ?? null,
   SERVER_PORT: process.env.SERVER_PORT ?? null,
@@ -41,9 +45,11 @@ process.stdout.write(JSON.stringify({
   PROD_ONLY: process.env.PROD_ONLY ?? null,
   BASE_ONLY: process.env.BASE_ONLY ?? null,
   REAL_ONLY: process.env.REAL_ONLY ?? null,
-}));`;
+}));\n`,
+    "utf8",
+  );
 
-  const result = spawnSync(process.execPath, ["--import", tsxLoader, "--input-type=module", "-e", script], {
+  const result = spawnSync(process.execPath, ["--import", tsxLoader, probePath], {
     cwd,
     env,
     encoding: "utf8",
