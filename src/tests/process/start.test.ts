@@ -88,6 +88,9 @@ beforeAll(async () => {
         cwd: fixtureDir,
         script: "server.js",
         args: ["--port", "3000"],
+        // Windows-only path: safe because pm2.start is mocked below, so PM2
+        // never runs `which` on it. Tests that hit real PM2 internals (the
+        // parked prepare path) override it with process.execPath.
         interpreter: "C:\\Program Files\\nodejs\\node.exe",
         exec_mode: "fork",
         instances: 1,
