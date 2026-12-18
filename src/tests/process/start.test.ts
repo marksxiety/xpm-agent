@@ -288,6 +288,7 @@ describe("pm2 start service", () => {
         try {
             const response = await processController.startProcess({
                 ...VALID_PAYLOAD,
+                interpreter: process.execPath,
                 autorestart: false,
                 autostart: false,
                 cron_restart: "*/5 * * * *",
