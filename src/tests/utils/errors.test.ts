@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 const { classifyPm2Error, formatElysiaErrorResponse } = await import("../../utils/errors");
 

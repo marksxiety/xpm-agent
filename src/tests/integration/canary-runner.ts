@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import {
   assertIsolatedEnvironment,
   cleanupCanary,
@@ -25,7 +26,7 @@ import {
 
 // The canary must run in its own process: pm2 is CommonJS and its require cache
 // (PM2_HOME-derived constants) is shared process-wide, so running this inside
-// `bun test` alongside mocked pm2 modules would poison the isolated paths.
+// `vitest run` (via npm test) alongside mocked pm2 modules would poison the isolated paths.
 
 const context = configureIsolatedPm2("canary");
 process.env.CANARY_SECRET = `canary-secret-${context.runId}`;
@@ -34,8 +35,6 @@ process.env.CANARY_SECRET = `canary-secret-${context.runId}`;
 const DAEMON_ONLY_SECRET = `daemon-only-${context.runId}`;
 
 const LIVE_PID_FILE = path.join(os.homedir(), ".pm2", "pm2.pid");
-
-const pm2 = (await import("pm2")).default;
 
 interface ResurrectApi {
   resurrect(callback: (error: Error | null, result?: unknown) => void): void;
@@ -55,7 +54,7 @@ async function readDaemonPid(timeoutMs = 15000): Promise<string> {
   while (Date.now() < deadline) {
     const pid = await readFileIfExists(pidFile);
     if (pid !== undefined) return pid;
-    await Bun.sleep(100);
+    await sleep(100);
   }
   throw new Error(`Timed out waiting for ${pidFile}`);
 }
@@ -88,6 +87,7 @@ async function runIsolatedRoute(route: string): Promise<void> {
 }
 
 async function main(): Promise<void> {
+  const { default: pm2 } = await import("pm2");
   const liveDaemonPidBefore = await readFileIfExists(LIVE_PID_FILE);
   let daemonPid: number | undefined;
 

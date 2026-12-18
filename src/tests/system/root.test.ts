@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import type { AgentStatusResponse } from "../../types";
 
 const { systemController } = await import("../../controller/system.controller");

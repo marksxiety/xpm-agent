@@ -1,4 +1,4 @@
-import { test, expect } from "bun:test";
+import { test, expect } from "vitest";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { createServer } from "../src/server";

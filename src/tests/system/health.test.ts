@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import type { ApiResponse } from "../../types";
 
 const { systemController } = await import("../../controller/system.controller");

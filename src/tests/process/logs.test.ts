@@ -1,4 +1,4 @@
-import { describe, expect, mock, test, beforeEach, afterAll } from "bun:test";
+import { describe, expect, vi, test, beforeEach, afterAll } from "vitest";
 import path from "node:path";
 import os from "node:os";
 import fs from "node:fs/promises";
@@ -11,17 +11,13 @@ const OUT_LOG = path.join(TEMP_DIR, "out.log");
 const ERROR_LOG = path.join(TEMP_DIR, "error.log");
 const ROTATED_OUT_LOG = path.join(TEMP_DIR, "out__2026-01-01_00-00-00.log");
 
-const state = {
+const state = vi.hoisted(() => ({
   described: [] as ProcessDescription[],
   describeError: null as Error | null,
   connectError: null as Error | null,
-};
-
-mock.module("node:fs", () => ({
-  promises: fs,
 }));
 
-mock.module("pm2", () => ({
+vi.mock("pm2", () => ({
   default: {
     connect(cb: (err?: Error | null) => void) { cb(state.connectError); },
     disconnect() { },

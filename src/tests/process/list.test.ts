@@ -1,20 +1,16 @@
-import { describe, expect, mock, test, setSystemTime, beforeEach, afterAll } from "bun:test";
+import { describe, expect, vi, test, afterEach, beforeEach, afterAll } from "vitest";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { ProcessDescription } from "pm2";
 import type { ApiResponse, ProcessSummary } from "../../types";
 
-const state = { 
+const state = vi.hoisted(() => ({
     processes: [] as ProcessDescription[],
-    listError: null as Error | null
-}
-
-mock.module("node:fs", () => ({
-    promises: fs,
+    listError: null as Error | null,
 }));
 
-mock.module("pm2", () => ({
+vi.mock("pm2", () => ({
     default: {
         connect(cb: (err?: Error | null) => void) { 
             cb(null);
@@ -28,6 +24,10 @@ mock.module("pm2", () => ({
 
 const { processController } = await import("../../controller/process.controller");
 const { createApp } = await import("../../index");
+
+afterEach(() => {
+    vi.useRealTimers();
+});
 
 const TEMP_DIR = path.join(os.tmpdir(), `pm2-list-test-${Date.now()}`);
 const OUT_LOG = path.join(TEMP_DIR, "out.log");
@@ -49,7 +49,8 @@ describe("p2m list command", () => {
 
     test("return a list of processes when some are running", async () => {
         const FIXED_NOW = new Date("2023-07-22T04:26:40.000Z").getTime();
-        setSystemTime(FIXED_NOW)
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(FIXED_NOW);
 
         state.processes = [
             {

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import type { NetworkInterfaceInfo } from "node:os";
 import { resolveServerIpv4 } from "../../utils/network";
 

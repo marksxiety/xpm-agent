@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import { findListeningPids, formatPortError, formatPortInUseError, parseTasklistImageName, resolveServerPort } from "../../utils/port";
 
 describe("resolveServerPort", () => {

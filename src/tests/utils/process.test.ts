@@ -1,9 +1,18 @@
-import { describe, expect, test, setSystemTime } from "bun:test";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import type { ProcessDescription, Proc } from "pm2";
 
 import { summarizeProcess, describeProcessDetails, toProcessDescriptions } from "../../utils/process";
 
 const FIXED_NOW = new Date("2023-07-22T04:26:40.000Z").getTime();
+
+afterEach(() => {
+    vi.useRealTimers();
+});
+
+function freezeNow(): void {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(FIXED_NOW);
+}
 
 function onlineProcess(overrides: Partial<ProcessDescription> = {}): ProcessDescription {
     return {
@@ -30,7 +39,7 @@ function onlineProcess(overrides: Partial<ProcessDescription> = {}): ProcessDesc
 
 describe("summarizeProcess", () => {
     test("returns a complete summary for an online process", () => {
-        setSystemTime(FIXED_NOW);
+        freezeNow();
 
         const { ip_address, ...summary } = summarizeProcess(onlineProcess());
         expect(summary).toEqual({
@@ -72,7 +81,7 @@ describe("summarizeProcess", () => {
     });
 
     test("applies defaults when pm2_env fields are missing", () => {
-        setSystemTime(FIXED_NOW);
+        freezeNow();
 
         const process: ProcessDescription = { pm_id: 2 };
         const { ip_address, ...summary } = summarizeProcess(process);
@@ -141,7 +150,7 @@ const FIXED_CREATED_AT = 1758246546651;
 
 describe("describeProcessDetails", () => {
     test("returns summary, describe, and raw metrics for a fully-populated process", () => {
-        setSystemTime(FIXED_NOW);
+        freezeNow();
 
         const process = onlineProcess({
             pm2_env: {

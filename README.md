@@ -11,11 +11,11 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/platform-Windows%20only-0078D6" alt="Platform: Windows only">
-  <img src="https://img.shields.io/badge/Bun-1.3.14-black?logo=bun&logoColor=white" alt="Bun 1.3.14">
+  <img src="https://img.shields.io/badge/Node.js-24%20LTS%20%7C%2022.17%2B-339933?logo=nodedotjs&logoColor=white" alt="Node.js 24 LTS or 22.17+">
   <img src="https://img.shields.io/badge/PM2-7.1.1-2B037A?logo=pm2&logoColor=white" alt="PM2 7.1.1">
 </p>
 
-A small [Bun](https://bun.sh) + [Elysia](https://elysiajs.com/) service that runs next to PM2 on each machine and exposes it over HTTP. Install one on every server and manage your whole fleet with plain HTTP requests, with no SSH sessions needed.
+A small [Node.js](https://nodejs.org/) + [Elysia](https://elysiajs.com/) service (running on Node through `@elysiajs/node`) that runs next to PM2 on each machine and exposes it over HTTP. Install one on every server and manage your whole fleet with plain HTTP requests, with no SSH sessions needed.
 
 > **⚠️ Use at your own risk.** xpm-agent can launch arbitrary scripts on the
 > machine it runs on, and it is provided as is, without warranty. Set

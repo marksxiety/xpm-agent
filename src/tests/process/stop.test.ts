@@ -1,8 +1,8 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, vi, test } from "vitest";
 import type { ProcessDescription } from "pm2";
 import type { ApiResponse, ProcessSummary } from "../../types";
 
-const state = {
+const state = vi.hoisted(() => ({
     stopped: [] as ProcessDescription[],
     described: [] as ProcessDescription[],
     stopError: null as Error | null,
@@ -10,9 +10,9 @@ const state = {
     connectError: null as Error | null,
     dumpCalls: 0,
     stopCalls: 0,
-};
+}));
 
-mock.module("pm2", () => ({
+vi.mock("pm2", () => ({
     default: {
         connect(cb: (err?: Error | null) => void) { cb(state.connectError); },
         disconnect() { },

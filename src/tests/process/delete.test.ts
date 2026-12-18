@@ -1,33 +1,36 @@
-import { describe, expect, mock, test } from "bun:test";
-import realFs from "node:fs/promises";
+import { describe, expect, vi, test } from "vitest";
 import type { ProcessDescription } from "pm2";
 import type { ApiResponse, ProcessSummary } from "../../types";
 
-const fsState = {
+const fsState = vi.hoisted(() => ({
     unlinkError: null as Error | null,
     unlinkCalls: [] as string[],
-};
-
-mock.module("node:fs", () => ({
-    promises: {
-        ...realFs,
-        unlink: async (filePath: string) => {
-            fsState.unlinkCalls.push(filePath);
-            if (fsState.unlinkError) throw fsState.unlinkError;
-        },
-    },
 }));
 
-const state = {
+vi.mock("node:fs", async () => {
+    const actual = await vi.importActual<typeof import("node:fs")>("node:fs");
+    return {
+        ...actual,
+        promises: {
+            ...actual.promises,
+            unlink: async (filePath: string) => {
+                fsState.unlinkCalls.push(filePath);
+                if (fsState.unlinkError) throw fsState.unlinkError;
+            },
+        },
+    };
+});
+
+const state = vi.hoisted(() => ({
     described: [] as ProcessDescription[],
     deleted: [] as ProcessDescription[],
     describeError: null as Error | null,
     deleteError: null as Error | null,
     connectError: null as Error | null,
     dumpCalls: 0,
-};
+}));
 
-mock.module("pm2", () => ({
+vi.mock("pm2", () => ({
     default: {
         connect(cb: (err?: Error | null) => void) { cb(state.connectError); },
         disconnect() { },
@@ -138,7 +141,7 @@ describe("pm2 delete service", () => {
         state.deleted = [{ pm_id: 3, name: "my-app" }];
         fsState.unlinkError = Object.assign(new Error("ENOENT: no such file or directory"), { code: "ENOENT" });
         const originalConsoleError = console.error;
-        const errorSpy = mock<(...args: unknown[]) => void>(() => {});
+        const errorSpy = vi.fn<(...args: unknown[]) => void>(() => {});
         console.error = errorSpy;
 
         const response = await processController.deleteProcess(3, true);
@@ -165,7 +168,7 @@ describe("pm2 delete service", () => {
         state.deleted = [{ pm_id: 3, name: "my-app" }];
         fsState.unlinkError = new Error("EPERM: operation not permitted, unlink");
         const originalConsoleError = console.error;
-        const errorSpy = mock<(...args: unknown[]) => void>(() => {});
+        const errorSpy = vi.fn<(...args: unknown[]) => void>(() => {});
         console.error = errorSpy;
 
         const response = await processController.deleteProcess(3, true);

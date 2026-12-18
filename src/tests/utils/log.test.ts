@@ -1,4 +1,4 @@
-import { describe, expect, test, beforeEach, afterAll } from "bun:test";
+import { describe, expect, test, beforeEach, afterAll } from "vitest";
 import path from "node:path";
 import os from "node:os";
 import fs from "node:fs/promises";

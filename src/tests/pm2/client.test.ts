@@ -1,9 +1,9 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, vi, test } from "vitest";
 
 type ConnectCallback = (error?: Error | null) => void;
 type ListCallback = (error?: Error | null, list?: unknown[]) => void;
 
-const state = {
+const state = vi.hoisted(() => ({
   connectCalls: 0,
   connectBehavior: "success" as "success" | "error" | "deferred",
   connectCallbacks: [] as ConnectCallback[],
@@ -13,34 +13,37 @@ const state = {
   listCallbacks: [] as ListCallback[],
   listError: null as Error | null,
   listResult: [] as unknown[],
-};
+}));
 
-const mockPm2 = {
-  connect(callback: ConnectCallback) {
-    state.connectCalls += 1;
-    if (state.connectBehavior === "success") {
-      callback(null);
-      return;
-    }
-    if (state.connectBehavior === "error") {
-      callback(state.connectError);
-      return;
-    }
-    state.connectCallbacks.push(callback);
+vi.mock("pm2", () => ({
+  default: {
+    connect(callback: ConnectCallback) {
+      state.connectCalls += 1;
+      if (state.connectBehavior === "success") {
+        callback(null);
+        return;
+      }
+      if (state.connectBehavior === "error") {
+        callback(state.connectError);
+        return;
+      }
+      state.connectCallbacks.push(callback);
+    },
+    list(callback: ListCallback) {
+      state.listCalls += 1;
+      if (state.listBehavior === "never") {
+        state.listCallbacks.push(callback);
+        return;
+      }
+      callback(state.listError, state.listResult);
+      if (state.listBehavior === "duplicate") callback(new Error("duplicate operation callback"), state.listResult);
+    },
   },
-  list(callback: ListCallback) {
-    state.listCalls += 1;
-    if (state.listBehavior === "never") {
-      state.listCallbacks.push(callback);
-      return;
-    }
-    callback(state.listError, state.listResult);
-    if (state.listBehavior === "duplicate") callback(new Error("duplicate operation callback"), state.listResult);
-  },
+}));
+
+const { default: mockPm2 } = (await import("pm2")) as unknown as {
+  default: { list(callback: ListCallback): void };
 };
-
-mock.module("pm2", () => ({ default: mockPm2 }));
-
 const { Pm2Connection, Pm2RpcTimeoutError } = await import("../../pm2/client");
 
 function listOperation(callback: (error: Error | null, result?: unknown[]) => void) {

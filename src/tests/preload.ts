@@ -1,6 +1,6 @@
-import { mock } from "bun:test";
+import { vi } from "vitest";
 
-mock.module("systeminformation", () => ({
+vi.mock("systeminformation", () => ({
   currentLoad: async () => ({ currentLoad: 12.5 }),
   mem: async () => ({ total: 1000, used: 600, free: 400 }),
 }));

@@ -9,9 +9,9 @@ module.exports = {
       name: "xpm-agent",
       namespace: "XPM",            // src/pm2/cli.ts matches name+namespace to detect the live agent
       cwd: __dirname,              // PM2 defaults cwd to the pm2 CLI's dir, not this file's dir
-      script: "./dist/index.js",
-      interpreter: "bun",
-      exec_mode: "fork",           // Bun has no PM2 cluster support; instances defaults to 1
+      script: "./dist/server.mjs",
+      interpreter: "node",
+      exec_mode: "fork",           // fork mode keeps the agent isolated from the PM2 daemon environment
 
       // Crash Recovery (Indestructible Agent)
       autorestart: true,           // PM2 default; explicit because it is load-bearing here
@@ -27,7 +27,7 @@ module.exports = {
       time: true,                  // bakes YYYY-MM-DDTHH:mm:ss: prefix into log lines
 
       // Environment
-      env_production: { NODE_ENV: "production" }, // --env production → Bun loads .env + .env.production
+      env_production: { NODE_ENV: "production" }, // NODE_ENV only; .env + .env.production are loaded by src/config/load-env.ts
     },
 
     ...exporter.apps,

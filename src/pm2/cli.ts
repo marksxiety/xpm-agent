@@ -1,8 +1,9 @@
+import { runCommand } from "../utils/command";
+
 export const AGENT_NAME = new Set(["xpm-agent", "xpm-client", "xpm-server", "xpm-exporter"]); // process name for agent, client (frontend), and server (backend) processes
 export const AGENT_NAMESPACE = "XPM";
 export const HIDDEN_PM2_PROCESS_NAMES = new Set(["pm2-logrotate"]); // PM2 modules the API hides
 const INACTIVE_STATUSES = new Set(["stopped", "errored"]);
-const DEFAULT_STDIO = { stdin: "ignore", stdout: "pipe", stderr: "ignore" } as const;
 
 export type Pm2AgentProcess = {
   name?: string;
@@ -10,14 +11,10 @@ export type Pm2AgentProcess = {
 };
 
 export function readAgentProcesses(): Pm2AgentProcess[] | undefined {
-  try {
-    const command = process.platform === "win32" ? ["cmd.exe", "/c", "pm2", "jlist"] : ["pm2", "jlist"];
-    const result = Bun.spawnSync({ cmd: command, ...DEFAULT_STDIO });
-    if (result.exitCode !== 0) return undefined;
-    return parsePm2Jlist(result.stdout.toString());
-  } catch {
-    return undefined;
-  }
+  const command = process.platform === "win32" ? ["cmd.exe", "/c", "pm2", "jlist"] : ["pm2", "jlist"];
+  const output = runCommand(command);
+  if (output === undefined) return undefined;
+  return parsePm2Jlist(output);
 }
 
 export function parsePm2Jlist(output: string): Pm2AgentProcess[] | undefined {

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import { isAgentHoldingPort, isHiddenPm2Process, parsePm2Jlist } from "../../pm2/cli";
 
 describe("parsePm2Jlist", () => {

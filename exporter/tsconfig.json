@@ -9,7 +9,7 @@
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true,
-    "types": ["node", "bun-types"]
+    "types": ["node"]
   },
   "include": ["src", "test"]
 }
