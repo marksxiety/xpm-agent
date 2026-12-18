@@ -6,7 +6,7 @@ Install, configure, and run **xpm-agent** under PM2.
 
 ## 1. Install Node.js (npm included)
 
-The agent and the bundled Prometheus exporter both run on Node and require **Node 24 LTS** (minimum **Node 22.18**). Bun is not required.
+The agent and the bundled Prometheus exporter both run on Node and require **Node 24 LTS** (minimum **Node 22.17**). Bun is not required.
 
 ```powershell
 winget install --id OpenJS.NodeJS.LTS -e
