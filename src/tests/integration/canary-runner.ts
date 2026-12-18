@@ -26,7 +26,7 @@ import {
 
 // The canary must run in its own process: pm2 is CommonJS and its require cache
 // (PM2_HOME-derived constants) is shared process-wide, so running this inside
-// `bun test` alongside mocked pm2 modules would poison the isolated paths.
+// `vitest run` (via npm test) alongside mocked pm2 modules would poison the isolated paths.
 
 const context = configureIsolatedPm2("canary");
 process.env.CANARY_SECRET = `canary-secret-${context.runId}`;
